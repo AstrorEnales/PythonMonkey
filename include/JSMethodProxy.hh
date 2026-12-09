@@ -42,6 +42,25 @@ public:
   static void JSMethodProxy_dealloc(JSMethodProxy *self);
 
   /**
+   * @brief .tp_traverse: the method holds a reference to its `self`, which may hold the method
+   */
+  static int JSMethodProxy_traverse(JSMethodProxy *self, visitproc visit, void *arg);
+
+  /**
+   * @brief .tp_clear: drop the reference to `self`, to break a reference cycle
+   */
+  static int JSMethodProxy_clear(JSMethodProxy *self);
+
+  /**
+   * @brief A new JSMethodProxy calling `jsFunc` with `self` as `this`, as `JSMethodProxy(function, self)` makes
+   *
+   * @param jsFunc - the JS function
+   * @param self - the Python object bound as `this`; the method keeps a reference to it
+   * @return PyObject* - a new reference, or NULL with a Python error set
+   */
+  static PyObject *fromFunction(JS::HandleObject jsFunc, PyObject *self);
+
+  /**
    * @brief New method (.tp_new), creates a new instance of the JSMethodProxy type, exposed as the __new()__ method in python
    *
    * @param type - The type of object to be created, will always be JSMethodProxyType or a derived type

@@ -21,7 +21,6 @@
 #include "include/JSObjectValuesProxy.hh"
 #include "include/JSObjectItemsProxy.hh"
 #include "include/JSObjectProxy.hh"
-#include "include/JSStringProxy.hh"
 #include "include/pyTypeFactory.hh"
 #include "include/PyEventLoop.hh"
 #include "include/internalBinding.hh"
@@ -53,39 +52,10 @@
 
 JS::PersistentRootedObject jsFunctionRegistry;
 
-/**
- * @brief During a GC, string buffers may have moved, so we need to re-point our JSStringProxies
- * The char buffer pointer obtained by previous `JS::Get{Latin1,TwoByte}LinearStringChars` calls remains valid only as long as no GC occurs.
- */
-void updateCharBufferPointers() {
-  if (Py_IsFinalizing()) {
-    return; // do not move char pointers around if python is finalizing
-  }
-
-  JS::AutoCheckCannotGC nogc;
-  for (const JSStringProxy *jsStringProxy: jsStringProxies) {
-    JSLinearString *str = JS_ASSERT_STRING_IS_LINEAR(jsStringProxy->jsString->unbarrieredGet().toString());
-    void *updatedCharBufPtr; // pointer to the moved char buffer after a GC
-    if (JS::LinearStringHasLatin1Chars(str)) {
-      updatedCharBufPtr = (void *)JS::GetLatin1LinearStringChars(nogc, str);
-    } else { // utf16 / ucs2 string
-      updatedCharBufPtr = (void *)JS::GetTwoByteLinearStringChars(nogc, str);
-    }
-    ((PyUnicodeObject *)(jsStringProxy))->data.any = updatedCharBufPtr;
-  }
-}
-
 void pythonmonkeyGCCallback(JSContext *cx, JSGCStatus status, JS::GCReason reason, void *data) {
   if (status == JSGCStatus::JSGC_END) {
     JS::ClearKeptObjects(GLOBAL_CX);
     while (JOB_QUEUE->runFinalizationRegistryCallbacks(GLOBAL_CX));
-    updateCharBufferPointers();
-  }
-}
-
-void nurseryCollectionCallback(JSContext *cx, JS::GCNurseryProgress progress, JS::GCReason reason, void *data) {
-  if (progress == JS::GCNurseryProgress::GC_NURSERY_COLLECTION_END) {
-    updateCharBufferPointers();
   }
 }
 
@@ -172,16 +142,6 @@ PyTypeObject JSObjectProxyType = {
   .tp_base = &PyDict_Type
 };
 
-PyTypeObject JSStringProxyType = {
-  .tp_name = PyUnicode_Type.tp_name,
-  .tp_basicsize = sizeof(JSStringProxy),
-  .tp_dealloc = (destructor)JSStringProxyMethodDefinitions::JSStringProxy_dealloc,
-  .tp_flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_UNICODE_SUBCLASS,
-  .tp_doc = PyDoc_STR("Javascript String proxy"),
-  .tp_methods = JSStringProxy_methods,
-  .tp_base = &PyUnicode_Type
-};
-
 PyTypeObject JSFunctionProxyType = {
   .ob_base = PyVarObject_HEAD_INIT(NULL, 0)
   .tp_name = "pythonmonkey.JSFunctionProxy",
@@ -199,8 +159,10 @@ PyTypeObject JSMethodProxyType = {
   .tp_basicsize = sizeof(JSMethodProxy),
   .tp_dealloc = (destructor)JSMethodProxyMethodDefinitions::JSMethodProxy_dealloc,
   .tp_call = JSMethodProxyMethodDefinitions::JSMethodProxy_call,
-  .tp_flags = Py_TPFLAGS_DEFAULT,
+  .tp_flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_HAVE_GC,
   .tp_doc = PyDoc_STR("Javascript Method proxy object"),
+  .tp_traverse = (traverseproc)JSMethodProxyMethodDefinitions::JSMethodProxy_traverse,
+  .tp_clear = (inquiry)JSMethodProxyMethodDefinitions::JSMethodProxy_clear,
   .tp_new = JSMethodProxyMethodDefinitions::JSMethodProxy_new
 };
 
@@ -670,7 +632,6 @@ PyMODINIT_FUNC PyInit_pythonmonkey(void)
   JS_SetGCParameter(GLOBAL_CX, JSGC_NURSERY_MAX_TIME_GOAL_MS, nurseryTimeGoalMs);
 
   JS_SetGCCallback(GLOBAL_CX, pythonmonkeyGCCallback, NULL);
-  JS::AddGCNurseryCollectionCallback(GLOBAL_CX, nurseryCollectionCallback, NULL);
 
   // The JS values Python objects hold (see HeldRef.hh) are traced here, in major collections only
   if (!registerHeldRefTracer(GLOBAL_CX)) {
@@ -721,8 +682,6 @@ PyMODINIT_FUNC PyInit_pythonmonkey(void)
     return NULL;
   if (PyType_Ready(&JSObjectProxyType) < 0)
     return NULL;
-  if (PyType_Ready(&JSStringProxyType) < 0)
-    return NULL;
   if (PyType_Ready(&JSFunctionProxyType) < 0)
     return NULL;
   if (PyType_Ready(&JSMethodProxyType) < 0)
@@ -771,13 +730,6 @@ PyMODINIT_FUNC PyInit_pythonmonkey(void)
   Py_INCREF(&JSObjectProxyType);
   if (PyModule_AddObject(pyModule, "JSObjectProxy", (PyObject *)&JSObjectProxyType) < 0) {
     Py_DECREF(&JSObjectProxyType);
-    Py_DECREF(pyModule);
-    return NULL;
-  }
-
-  Py_INCREF(&JSStringProxyType);
-  if (PyModule_AddObject(pyModule, "JSStringProxy", (PyObject *)&JSStringProxyType) < 0) {
-    Py_DECREF(&JSStringProxyType);
     Py_DECREF(pyModule);
     return NULL;
   }

@@ -26,7 +26,8 @@
  * Its conversions match the ways PersistentRooted was used: `*held` as a JS::Handle, `**held`
  * or `T t = *held` as the value itself.
  *
- * @tparam T - JSObject* or JS::Value
+ * @tparam T - the GC pointer type held; only JSObject* (HeldObject) is used. Another type needs its
+ * own traceAll/detachAll calls in HeldRef.cc.
  */
 template<typename T>
 class HeldRef {
@@ -134,7 +135,6 @@ private:
 };
 
 typedef HeldRef<JSObject *> HeldObject;
-typedef HeldRef<JS::Value> HeldValue;
 
 /**
  * @brief Register the tracer of all HeldRefs; call once, after the JS context is created

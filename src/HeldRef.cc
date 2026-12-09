@@ -11,7 +11,6 @@
 
 static void traceHeldRefs(JSTracer *trc, void *data [[maybe_unused]]) {
   HeldObject::traceAll(trc);
-  HeldValue::traceAll(trc);
 }
 
 bool registerHeldRefTracer(JSContext *cx) {
@@ -21,5 +20,4 @@ bool registerHeldRefTracer(JSContext *cx) {
 void detachHeldRefs(JSContext *cx) {
   JS_RemoveExtraGCRootsTracer(cx, traceHeldRefs, nullptr);
   HeldObject::detachAll();
-  HeldValue::detachAll();
 }

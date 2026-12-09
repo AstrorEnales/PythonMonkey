@@ -22,8 +22,34 @@
 
 void JSMethodProxyMethodDefinitions::JSMethodProxy_dealloc(JSMethodProxy *self)
 {
+  PyObject_GC_UnTrack(self);
+  Py_CLEAR(self->self);
   delete self->jsFunc;
   Py_TYPE(self)->tp_free((PyObject *)self);
+}
+
+int JSMethodProxyMethodDefinitions::JSMethodProxy_traverse(JSMethodProxy *self, visitproc visit, void *arg)
+{
+  Py_VISIT(self->self);
+  return 0;
+}
+
+int JSMethodProxyMethodDefinitions::JSMethodProxy_clear(JSMethodProxy *self)
+{
+  Py_CLEAR(self->self);
+  return 0;
+}
+
+PyObject *JSMethodProxyMethodDefinitions::fromFunction(JS::HandleObject jsFunc, PyObject *self) {
+  JSMethodProxy *method = (JSMethodProxy *)JSMethodProxyType.tp_alloc(&JSMethodProxyType, 0);
+  if (!method) {
+    return NULL;
+  }
+  Py_INCREF(self); // like a Python bound method, the method keeps its `self` alive
+  method->self = self;
+  method->jsFunc = new HeldObject(GLOBAL_CX);
+  method->jsFunc->set(jsFunc);
+  return (PyObject *)method;
 }
 
 PyObject *JSMethodProxyMethodDefinitions::JSMethodProxy_new(PyTypeObject *subtype, PyObject *args, PyObject *kwds) {
@@ -36,6 +62,7 @@ PyObject *JSMethodProxyMethodDefinitions::JSMethodProxy_new(PyTypeObject *subtyp
 
   JSMethodProxy *self = (JSMethodProxy *)subtype->tp_alloc(subtype, 0);
   if (self) {
+    Py_INCREF(im_self); // like a Python bound method, the method keeps its `self` alive
     self->self = im_self;
     self->jsFunc = new HeldObject(GLOBAL_CX);
     self->jsFunc->set(*(jsFunctionProxy->jsFunc));

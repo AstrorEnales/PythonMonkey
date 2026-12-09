@@ -325,7 +325,7 @@ JavaScript Array and Object methods are implemented on Python List and Dictionar
 
 | JavaScript Type      | Python Type     |
 |:---------------------|:----------------|
-| string               | pythonmonkey.JSStringProxy (String)
+| string               | String (a copy)
 | number               | Float
 | bigint               | pythonmonkey.bigint (Integer)
 | boolean              | Bool

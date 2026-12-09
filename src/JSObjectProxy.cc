@@ -22,6 +22,7 @@
 #include "include/PyBaseProxyHandler.hh"
 
 #include "include/JSFunctionProxy.hh"
+#include "include/JSMethodProxy.hh"
 
 #include <jsapi.h>
 #include <jsfriendapi.h>
@@ -87,7 +88,9 @@ static inline PyObject *getKey(JSObjectProxy *self, PyObject *key, JS::HandleId 
     if (methodName == NULL || !PyUnicode_Check(key)) {
       JS::RootedValue value(GLOBAL_CX);
       JS_GetPropertyById(GLOBAL_CX, *(self->jsObject), id, &value);
-      // if value is a JSFunction, bind `this` to self
+      // if value is a JSFunction, return it as a method of self: a JSMethodProxy calls it with `this` = self,
+      // and binds it only if it is passed back to JS. (Binding here, with Function.prototype.bind, cost a JS
+      // call and a new bound function on every access, several times the cost of the method call itself.)
       /* (Caleb Aikens) its potentially problematic to bind it like this since if the function
        * ever gets assigned to another object like so:
        *
@@ -107,14 +110,7 @@ static inline PyObject *getKey(JSObjectProxy *self, PyObject *key, JS::HandleId 
         js::ESClass cls;
         JS::GetBuiltinClass(GLOBAL_CX, valueObject, &cls);
         if (cls == js::ESClass::Function) {
-          JS::Rooted<JS::ValueArray<1>> args(GLOBAL_CX);
-          args[0].setObject(*((*(self->jsObject)).get()));
-          JS::RootedValue boundFunction(GLOBAL_CX);
-          if (!JS_CallFunctionName(GLOBAL_CX, valueObject, "bind", args, &boundFunction)) {
-            PyErr_Format(PyExc_SystemError, "%s JSAPI call failed", JSObjectProxyType.tp_name);
-            return NULL;
-          }
-          value.set(boundFunction);
+          return JSMethodProxyMethodDefinitions::fromFunction(valueObject, (PyObject *)self);
         }
       }
       else if (value.isUndefined() && PyUnicode_Check(key)) {
@@ -331,9 +327,8 @@ PyObject *JSObjectProxyMethodDefinitions::JSObjectProxy_iter_next(JSObjectProxy 
     return NULL;
   }
 
-  PyObject *noArgs = PyTuple_New(0);
-  PyObject *retVal = JSFunctionProxyMethodDefinitions::JSFunctionProxy_call(nextFunction, noArgs, NULL);
-  Py_DECREF(noArgs);
+  // a JSMethodProxy for a JS `next` function, or whatever callable the property holds
+  PyObject *retVal = PyObject_CallObject(nextFunction, NULL);
   Py_DECREF(nextFunction);
   if (retVal == NULL) {
     return NULL;

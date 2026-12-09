@@ -143,14 +143,6 @@ class JSArrayIterProxy(_typing.Iterator):
   def __init__(self) -> None: "deleted"
 
 
-class JSStringProxy(str):
-  """
-  JavaScript String proxy
-  """
-
-  def __init__(self) -> None: "deleted"
-
-
 class bigint(int):
   """
   Representing JavaScript BigInt in Python

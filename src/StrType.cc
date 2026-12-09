@@ -60,12 +60,12 @@ static PyObject *asUCS4(const char16_t *chars, size_t length) {
   return ret;
 }
 
-PyObject *StrType::proxifyString(JSContext *cx, JS::HandleValue strVal) {
-  // Always a copy, on every Python version. A JSStringProxy sharing the JS string's characters
-  // saves that copy, but every live one has to be re-pointed after every garbage collection
-  // (updateCharBufferPointers), from a callback whose time the nursery sizing does not see: with
-  // many strings held from Python, the nursery shrinks to its minimum and that walk dominates.
-  // A copy also keeps Python 3.13+'s compact strings well-formed (`embedded null character`).
+PyObject *StrType::copyString(JSContext *cx, JS::HandleValue strVal) {
+  // A copy, on every Python version. A Python string sharing the JS string's characters (the former
+  // JSStringProxy) saved it, but had to be re-pointed after every garbage collection, which can
+  // move the characters, from a callback whose time the nursery sizing does not see: with many
+  // strings held from Python, the nursery shrank to its minimum and that walk dominated. A copy also
+  // keeps Python 3.13+'s compact strings well-formed (`embedded null character`).
   JS::RootedString str(cx, strVal.toString());
   JSLinearString *lstr = JS_EnsureLinearString(cx, str);
   JS::AutoCheckCannotGC nogc;
@@ -103,5 +103,5 @@ PyObject *StrType::getPyObject(JSContext *cx, JS::HandleValue str) {
     }
   }
 
-  return proxifyString(cx, str);
+  return copyString(cx, str);
 }

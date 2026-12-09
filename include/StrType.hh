@@ -29,7 +29,7 @@ public:
    * 00E000-00FFFF | UCS2            | UTF16            | Yes
    * 010000-10FFFF | UCS4            | UTF16            | No, surrogate pairs are joined
    *
-   * The result is always a copy, never a JSStringProxy sharing the JS characters (see proxifyString).
+   * The result is always a copy of the characters (see copyString).
    *
    * @param cx - javascript context pointer
    * @param str - JSString pointer
@@ -38,7 +38,10 @@ public:
    */
   static PyObject *getPyObject(JSContext *cx, JS::HandleValue str);
 
-  static PyObject *proxifyString(JSContext *cx, JS::HandleValue str);
+  /**
+   * @brief A new Python str with a copy of the characters of the JS string `str`
+   */
+  static PyObject *copyString(JSContext *cx, JS::HandleValue str);
 };
 
 #endif
