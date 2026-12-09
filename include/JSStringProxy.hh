@@ -13,6 +13,8 @@
 
 #include <jsapi.h>
 
+#include "include/HeldRef.hh"
+
 #include <Python.h>
 
 #include <unordered_set>
@@ -23,7 +25,7 @@
  */
 typedef struct {
   PyUnicodeObject str;
-  JS::PersistentRootedValue *jsString;
+  HeldValue *jsString;
 } JSStringProxy;
 
 extern std::unordered_set<JSStringProxy *> jsStringProxies; // a collection of all JSStringProxy objects, used during a GCCallback to ensure they continue to point to the correct char buffer

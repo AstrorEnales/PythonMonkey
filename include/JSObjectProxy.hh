@@ -13,6 +13,8 @@
 
 #include <jsapi.h>
 
+#include "include/HeldRef.hh"
+
 #include <Python.h>
 
 #include <unordered_map>
@@ -24,7 +26,7 @@
  */
 typedef struct {
   PyDictObject dict;
-  JS::PersistentRootedObject *jsObject;
+  HeldObject *jsObject;
 } JSObjectProxy;
 
 /**

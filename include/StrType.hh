@@ -27,7 +27,9 @@ public:
    * 000100-00D7FF | UCS2            | UTF16            | Yes
    * 00D800-00DFFF | UCS2 (unpaired) | UTF16 (unpaired) | Yes
    * 00E000-00FFFF | UCS2            | UTF16            | Yes
-   * 010000-10FFFF | UCS4            | UTF16            | No, conversion and new backing store required, user must explicitly call asUCS4() -> static in code
+   * 010000-10FFFF | UCS4            | UTF16            | No, surrogate pairs are joined
+   *
+   * The result is always a copy, never a JSStringProxy sharing the JS characters (see proxifyString).
    *
    * @param cx - javascript context pointer
    * @param str - JSString pointer

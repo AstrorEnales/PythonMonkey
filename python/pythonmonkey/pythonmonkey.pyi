@@ -75,9 +75,10 @@ def isCompilableUnit(code: str) -> bool:
   """
 
 
-def collect() -> None:
+def collect(shrink: bool = False, /) -> None:
   """
-  Calls the spidermonkey garbage collector
+  Calls the spidermonkey garbage collector. With `shrink`, the collection also compacts the
+  heap, moving objects and strings in memory.
   """
 
 

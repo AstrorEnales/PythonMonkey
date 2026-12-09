@@ -26,8 +26,8 @@ static bool array_valueOf(JSContext *cx, unsigned argc, JS::Value *vp) {
     return false;
   }
 
-  JS::PersistentRootedObject *arrayBuffer = JS::GetMaybePtrFromReservedSlot<JS::PersistentRootedObject>(proxy, OtherSlot);
-  JS::RootedObject rootedArrayBuffer(cx, arrayBuffer->get());
+  JSObject *arrayBuffer = &JS::GetReservedSlot(proxy, OtherSlot).toObject();
+  JS::RootedObject rootedArrayBuffer(cx, arrayBuffer);
 
   auto byteLength = JS::GetArrayBufferByteLength(rootedArrayBuffer);
   if (byteLength == 0) { // the buffer below always holds at least the first number
@@ -95,8 +95,8 @@ static bool iterator_next(JSContext *cx, unsigned argc, JS::Value *vp) {
   if (!args.computeThis(cx, &thisObj)) return false;
 
   JS::RootedObject proxy(cx, &JS::GetReservedSlot(thisObj, BytesIteratorSlotIteratedObject).toObject());
-  JS::PersistentRootedObject *arrayBuffer = JS::GetMaybePtrFromReservedSlot<JS::PersistentRootedObject>(proxy, OtherSlot);
-  JS::RootedObject rootedArrayBuffer(cx, arrayBuffer->get());
+  JSObject *arrayBuffer = &JS::GetReservedSlot(proxy, OtherSlot).toObject();
+  JS::RootedObject rootedArrayBuffer(cx, arrayBuffer);
 
   JS::RootedValue rootedNextIndex(cx, JS::GetReservedSlot(thisObj, BytesIteratorSlotNextIndex));
   JS::RootedValue rootedItemKind(cx, JS::GetReservedSlot(thisObj, BytesIteratorSlotItemKind));
@@ -308,9 +308,9 @@ bool PyBytesProxyHandler::getOwnPropertyDescriptor(
 
     // "length" and "byteLength" properties have the same value
     if ((JS_StringEqualsLiteral(cx, idString, "length", &isProperty) && isProperty) || (JS_StringEqualsLiteral(cx, id.toString(), "byteLength", &isProperty) && isProperty)) {
-      JS::PersistentRootedObject *arrayBuffer = JS::GetMaybePtrFromReservedSlot<JS::PersistentRootedObject>(proxy, OtherSlot);
+      JSObject *arrayBuffer = &JS::GetReservedSlot(proxy, OtherSlot).toObject();
 
-      JS::RootedObject rootedArrayBuffer(cx, arrayBuffer->get());
+      JS::RootedObject rootedArrayBuffer(cx, arrayBuffer);
 
       auto byteLength = JS::GetArrayBufferByteLength(rootedArrayBuffer);
 
@@ -324,11 +324,11 @@ bool PyBytesProxyHandler::getOwnPropertyDescriptor(
 
     // "buffer" property
     if (JS_StringEqualsLiteral(cx, idString, "buffer", &isProperty) && isProperty) {
-      JS::PersistentRootedObject *arrayBuffer = JS::GetMaybePtrFromReservedSlot<JS::PersistentRootedObject>(proxy, OtherSlot);
+      JSObject *arrayBuffer = &JS::GetReservedSlot(proxy, OtherSlot).toObject();
 
       desc.set(mozilla::Some(
         JS::PropertyDescriptor::Data(
-          JS::ObjectValue(*(arrayBuffer->get()))
+          JS::ObjectValue(*arrayBuffer)
         )
       ));
       return true;
@@ -402,8 +402,8 @@ bool PyBytesProxyHandler::getOwnPropertyDescriptor(
   // item
   Py_ssize_t index;
   if (idToIndex(cx, id, &index)) {
-    JS::PersistentRootedObject *arrayBuffer = JS::GetMaybePtrFromReservedSlot<JS::PersistentRootedObject>(proxy, OtherSlot);
-    JS::RootedObject rootedArrayBuffer(cx, arrayBuffer->get());
+    JSObject *arrayBuffer = &JS::GetReservedSlot(proxy, OtherSlot).toObject();
+    JS::RootedObject rootedArrayBuffer(cx, arrayBuffer);
 
     bool isSharedMemory;
     JS::AutoCheckCannotGC autoNoGC(cx);
@@ -432,8 +432,6 @@ bool PyBytesProxyHandler::getOwnPropertyDescriptor(
 }
 
 void PyBytesProxyHandler::finalize(JS::GCContext *gcx, JSObject *proxy) const {
+  // The ArrayBuffer in OtherSlot is an ordinary GC edge of the proxy: nothing to free for it
   PyObjectProxyHandler::finalize(gcx, proxy);
-
-  JS::PersistentRootedObject *arrayBuffer = JS::GetMaybePtrFromReservedSlot<JS::PersistentRootedObject>(proxy, OtherSlot);
-  delete arrayBuffer;
 }

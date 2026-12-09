@@ -29,7 +29,7 @@ void JSFunctionProxyMethodDefinitions::JSFunctionProxy_dealloc(JSFunctionProxy *
 PyObject *JSFunctionProxyMethodDefinitions::JSFunctionProxy_new(PyTypeObject *subtype, PyObject *args, PyObject *kwds) {
   JSFunctionProxy *self = (JSFunctionProxy *)subtype->tp_alloc(subtype, 0);
   if (self) {
-    self->jsFunc = new JS::PersistentRootedObject(GLOBAL_CX);
+    self->jsFunc = new HeldObject(GLOBAL_CX);
   }
   return (PyObject *)self;
 }

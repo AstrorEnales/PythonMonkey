@@ -13,6 +13,8 @@
 
 #include <jsapi.h>
 
+#include "include/HeldRef.hh"
+
 #include <Python.h>
 /**
  * @brief The typedef for the backing store that will be used by JSFunctionProxy objects. All it contains is a pointer to the JSFunction
@@ -20,7 +22,7 @@
  */
 typedef struct {
   PyObject_HEAD
-  JS::PersistentRootedObject *jsFunc;
+  HeldObject *jsFunc;
 } JSFunctionProxy;
 
 /**

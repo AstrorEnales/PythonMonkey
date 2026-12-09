@@ -37,7 +37,7 @@ PyObject *JSMethodProxyMethodDefinitions::JSMethodProxy_new(PyTypeObject *subtyp
   JSMethodProxy *self = (JSMethodProxy *)subtype->tp_alloc(subtype, 0);
   if (self) {
     self->self = im_self;
-    self->jsFunc = new JS::PersistentRootedObject(GLOBAL_CX);
+    self->jsFunc = new HeldObject(GLOBAL_CX);
     self->jsFunc->set(*(jsFunctionProxy->jsFunc));
   }
 

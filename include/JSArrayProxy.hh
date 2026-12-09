@@ -15,6 +15,8 @@
 
 #include <jsapi.h>
 
+#include "include/HeldRef.hh"
+
 #include <Python.h>
 
 
@@ -24,7 +26,7 @@
  */
 typedef struct {
   PyListObject list;
-  JS::PersistentRootedObject *jsArray;
+  HeldObject *jsArray;
 } JSArrayProxy;
 
 /**

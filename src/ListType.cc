@@ -17,7 +17,7 @@
 PyObject *ListType::getPyObject(JSContext *cx, JS::HandleObject jsArrayObj) {
   JSArrayProxy *proxy = (JSArrayProxy *)PyObject_CallObject((PyObject *)&JSArrayProxyType, NULL);
   if (proxy != NULL) {
-    proxy->jsArray = new JS::PersistentRootedObject(cx);
+    proxy->jsArray = new HeldObject(cx);
     proxy->jsArray->set(jsArrayObj);
     return (PyObject *)proxy;
   }

@@ -9,6 +9,7 @@
  */
 
 #include "include/modules/pythonmonkey/pythonmonkey.hh"
+#include "include/HeldRef.hh"
 
 #include "include/setSpiderMonkeyException.hh"
 #include "include/JSFunctionProxy.hh"
@@ -47,6 +48,8 @@
 #include <unordered_map>
 #include <vector>
 #include <cassert>
+#include <cstdint>
+#include <cstdlib>
 
 JS::PersistentRootedObject jsFunctionRegistry;
 
@@ -61,7 +64,7 @@ void updateCharBufferPointers() {
 
   JS::AutoCheckCannotGC nogc;
   for (const JSStringProxy *jsStringProxy: jsStringProxies) {
-    JSLinearString *str = JS_ASSERT_STRING_IS_LINEAR(jsStringProxy->jsString->toString());
+    JSLinearString *str = JS_ASSERT_STRING_IS_LINEAR(jsStringProxy->jsString->unbarrieredGet().toString());
     void *updatedCharBufPtr; // pointer to the moved char buffer after a GC
     if (JS::LinearStringHasLatin1Chars(str)) {
       updatedCharBufPtr = (void *)JS::GetLatin1LinearStringChars(nogc, str);
@@ -325,6 +328,8 @@ static void cleanup() {
   delete autoRealm;
   delete global;
   if (GLOBAL_CX) {
+    // Python objects may outlive the context; their HeldRefs must not touch it afterwards
+    detachHeldRefs(GLOBAL_CX);
     JS_DestroyContext(GLOBAL_CX);
     GLOBAL_CX = nullptr;
   }
@@ -336,7 +341,17 @@ static void cleanup(PyObject *) {
 }
 
 static PyObject *collect(PyObject *self, PyObject *args) {
-  JS_GC(GLOBAL_CX);
+  int shrink = 0;
+  if (!PyArg_ParseTuple(args, "|p:collect", &shrink)) {
+    return NULL;
+  }
+  if (shrink) {
+    // A shrinking collection also compacts the heap, moving tenured cells
+    JS::PrepareForFullGC(GLOBAL_CX);
+    JS::NonIncrementalGC(GLOBAL_CX, JS::GCOptions::Shrink, JS::GCReason::API);
+  } else {
+    JS_GC(GLOBAL_CX);
+  }
   Py_RETURN_NONE;
 }
 
@@ -638,8 +653,30 @@ PyMODINIT_FUNC PyInit_pythonmonkey(void)
 
   JS_SetGCParameter(GLOBAL_CX, JSGC_MAX_BYTES, (uint32_t)-1);
 
+  // SpiderMonkey shrinks the nursery whenever a nursery collection takes longer than
+  // JSGC_NURSERY_MAX_TIME_GOAL_MS (4 ms by default), to keep browser pauses short. Part of
+  // each nursery collection is a fixed cost that a smaller nursery does not reduce, such as
+  // tracing the persistent roots: once that alone exceeds the goal, the nursery shrinks to its
+  // minimum and the engine collects hundreds of times more often. A Python process has no frame
+  // deadline, so the goal is off (0) unless JS_GC_NURSERY_TIME_GOAL_MS sets one in milliseconds.
+  uint32_t nurseryTimeGoalMs = 0;
+  if (const char *env = getenv("JS_GC_NURSERY_TIME_GOAL_MS")) {
+    char *end = nullptr;
+    unsigned long long ms = strtoull(env, &end, 10);
+    if (end != env && *end == '\0' && ms <= UINT32_MAX) {
+      nurseryTimeGoalMs = (uint32_t)ms;
+    }
+  }
+  JS_SetGCParameter(GLOBAL_CX, JSGC_NURSERY_MAX_TIME_GOAL_MS, nurseryTimeGoalMs);
+
   JS_SetGCCallback(GLOBAL_CX, pythonmonkeyGCCallback, NULL);
   JS::AddGCNurseryCollectionCallback(GLOBAL_CX, nurseryCollectionCallback, NULL);
+
+  // The JS values Python objects hold (see HeldRef.hh) are traced here, in major collections only
+  if (!registerHeldRefTracer(GLOBAL_CX)) {
+    PyErr_SetString(SpiderMonkeyError, "Spidermonkey could not register the tracer of Python-held values.");
+    return NULL;
+  }
 
   JS::RealmCreationOptions creationOptions = JS::RealmCreationOptions();
   // Off by default as a Spectre mitigation for untrusted web content, which

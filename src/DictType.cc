@@ -21,7 +21,7 @@ PyObject *DictType::getPyObject(JSContext *cx, JS::Handle<JS::Value> jsObject) {
   if (proxy != NULL) {
     JS::RootedObject obj(cx);
     JS_ValueToObject(cx, jsObject, &obj);
-    proxy->jsObject = new JS::PersistentRootedObject(cx);
+    proxy->jsObject = new HeldObject(cx);
     proxy->jsObject->set(obj);
     return (PyObject *)proxy;
   }
